@@ -23,7 +23,7 @@ Features:
 * Content-specific messages override the default message.
 * The content dropdown only lists password protected items, so it stays short and easy to browse even on large sites.
 * Optional "wrong password" message: WordPress gives no feedback when a wrong password is entered — enable this message to let visitors know their attempt failed.
-* Remove the "Protected:" prefix from the title, so "Protected: Page Title" shows as "Page Title".
+* Remove the "Protected:" and "Private:" prefixes from titles, so "Protected: Page Title" shows as "Page Title" (private content keeps being visible only to the users allowed to see it).
 * Change the "Password" input label to any custom text.
 * Dedicated settings screen under **Settings → Password Messages**.
 
