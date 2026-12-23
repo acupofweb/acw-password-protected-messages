@@ -4,7 +4,7 @@ Tags: password, password protected, private, message, page
 Requires at least: 5.0
 Tested up to: 7.2
 Requires PHP: 7.2
-Stable tag: 1.1.1
+Stable tag: 1.1.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -22,7 +22,7 @@ Features:
 * Add as many content-specific messages as you like: select a page, post or custom post type item, write its custom message, and add another one for different content.
 * Content-specific messages override the default message.
 * The content dropdown only lists password protected items, so it stays short and easy to browse even on large sites.
-* Optional "wrong password" message: WordPress gives no feedback when a wrong password is entered — enable this message to let visitors know their attempt failed.
+* Optional "wrong password" message: write your own text in place of the short "Invalid password." notice of WordPress. It also works on versions before WordPress 6.8, which show no notice at all.
 * Remove the "Protected:" and "Private:" prefixes from titles, so "Protected: Page Title" shows as "Page Title" (private content keeps being visible only to the users allowed to see it).
 * Change the "Password" input label to any custom text.
 * Dedicated settings screen under **Settings → Password Messages**.
@@ -47,9 +47,9 @@ The default message is shown. If no default message is set either, the standard 
 
 Yes. Both the default message and the content-specific messages work with pages, posts and any public custom post type.
 
-= Can I show an error when the password is wrong? =
+= Can I change the error shown when the password is wrong? =
 
-Yes. By default WordPress simply reloads the form without any feedback. Fill in the "Wrong password message" field on the settings screen and visitors will see it after a failed attempt. Leave it empty to keep the default behavior.
+Yes. Fill in the "Wrong password message" field on the settings screen and visitors will see it after a failed attempt. Leave it empty to keep the notice of WordPress: "Invalid password." since WordPress 6.8, nothing on earlier versions.
 
 = Why doesn't my page appear in the dropdown? =
 
@@ -61,6 +61,16 @@ The dropdown only lists content that is password protected. Set the page visibil
 2. Custom message displayed on a password protected page.
 
 == Changelog ==
+
+= 1.1.2 =
+* Fix: when the "Wrong password message" is empty, the "Invalid password." notice of WordPress (6.8 or later) is no longer removed.
+* Fix: visitors no longer land on a blank page after entering the password when the browser or the site does not send the referer (on WordPress 6.8 or later).
+* Fix: the message shown is always the one of the content the form belongs to.
+* Fix: a selected content is no longer marked as "no longer protected" when it is only missing from the list, on sites with more than 500 protected items.
+* Tweak: with WPML, the wrong password message and the content-specific messages can be translated too.
+* Tweak: the wrong password message is announced by screen readers.
+* Tweak: uninstall removes the settings on every site of a multisite network.
+* Readme: the plugin also removes the "Private:" prefix from titles.
 
 = 1.1.1 =
 * Fix: the bundled Italian translation is now loaded, so the plugin appears in Italian on sites set to Italian (it stays in English on sites in other languages).
@@ -79,6 +89,9 @@ The dropdown only lists content that is password protected. Set the page visibil
 * Custom "Password" field label.
 
 == Upgrade Notice ==
+
+= 1.1.2 =
+The "Invalid password." notice of WordPress is shown again when you have not written your own message.
 
 = 1.1.1 =
 The settings page and messages now appear in Italian on sites set to Italian.

@@ -4,7 +4,7 @@
  * Description: Customize the message displayed on password protected content, globally or with a different message for each page or post.
  * Author: A Cup of Web
  * Author URI: https://www.acupofweb.it/
- * Version: 1.1.1
+ * Version: 1.1.2
  * Requires at least: 5.0
  * Requires PHP: 7.2
  * License: GPLv2 or later
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	die;
 }
 
-define( 'ACWPPM_VERSION', '1.1.1' );
+define( 'ACWPPM_VERSION', '1.1.2' );
 define( 'ACWPPM_OPTION', 'acwppm_settings' );
 
 /**
@@ -25,12 +25,12 @@ define( 'ACWPPM_OPTION', 'acwppm_settings' );
  * are installed in wp-content/languages and take precedence over these.
  */
 function acwppm_load_textdomain() {
-	load_plugin_textdomain( 'acw-password-protected-messages', false, dirname( plugin_basename( __FILE__ ) ) . '/languages' );
+	load_plugin_textdomain( 'acw-password-protected-messages', false, dirname( plugin_basename( __FILE__ ) ) . '/languages' ); // phpcs:ignore PluginCheck.CodeAnalysis.DiscouragedFunctions.load_plugin_textdomainFound -- Needed for the translations bundled with the plugin.
 }
 add_action( 'init', 'acwppm_load_textdomain' );
 
 /**
- * Remove "Protected: " prefix from titles.
+ * Remove "Protected: " and "Private: " prefixes from titles.
  */
 function acwppm_remove_protected_title() {
 	return '%s';
@@ -89,8 +89,8 @@ function acwppm_get_message_for_post( $post_id ) {
 /**
  * Whether the current request follows a failed password attempt.
  *
- * WordPress gives no feedback on a wrong password: it stores the hashed
- * attempt in the wp-postpass cookie and redirects back to the same page.
+ * WordPress stores the hashed attempt in the wp-postpass cookie and
+ * redirects back to the same page.
  * So a request that still requires a password, carries the cookie and
  * has the page itself as referer is a failed attempt.
  *
@@ -117,11 +117,13 @@ function acwppm_is_failed_attempt( $post_id ) {
  * WordPress core uses, so the custom message and label are rendered
  * natively instead of being patched into the default output.
  *
- * @param string $output Password form HTML.
+ * @param string       $output           Password form HTML.
+ * @param WP_Post|null $post             Post the form is for (WordPress 5.8 or later).
+ * @param string       $invalid_password WordPress notice after a wrong password (WordPress 6.8 or later).
  * @return string
  */
-function acwppm_filter_password_form( $output ) {
-	$post_id  = get_the_ID();
+function acwppm_filter_password_form( $output, $post = null, $invalid_password = '' ) {
+	$post_id  = $post instanceof WP_Post ? $post->ID : get_the_ID();
 	$settings = acwppm_get_settings();
 	$message  = acwppm_get_message_for_post( $post_id );
 
@@ -143,21 +145,31 @@ function acwppm_filter_password_form( $output ) {
 		? $settings['password_label']
 		: __( 'Password:', 'acw-password-protected-messages' );
 
+	// Without a custom message, keep the notice of WordPress.
+	if ( '' === $error && is_string( $invalid_password ) ) {
+		$error = $invalid_password;
+	}
+
 	$field_id = 'acwppm-pwbox-' . ( $post_id ? $post_id : wp_rand() );
+	$aria     = '' !== $error ? ' aria-describedby="error-' . esc_attr( $field_id ) . '"' : '';
 
 	$form = '';
 	if ( '' !== $error ) {
-		$form .= '<div class="acwppm-error post-password-error" style="color:#b32d2e;">' . wp_kses_post( wpautop( $error ) ) . '</div>';
+		$form .= '<div id="error-' . esc_attr( $field_id ) . '" class="acwppm-error post-password-error" role="alert" style="color:#b32d2e;">' . wp_kses_post( wpautop( $error ) ) . '</div>';
 	}
 	$form .= '<div id="acwppm_message_' . esc_attr( $post_id ) . '" class="acwppm_message post-password-message">' . wp_kses_post( wpautop( $message ) ) . '</div>';
 	$form .= '<form action="' . esc_url( site_url( 'wp-login.php?action=postpass', 'login_post' ) ) . '" class="post-password-form" method="post">';
-	$form .= '<p><label for="' . esc_attr( $field_id ) . '">' . esc_html( $label ) . ' <input name="post_password" id="' . esc_attr( $field_id ) . '" type="password" spellcheck="false" required size="20"></label> ';
+	if ( $post_id ) {
+		// Where to go back after the password, also without a referer (used by WordPress 6.8 or later).
+		$form .= '<input type="hidden" name="redirect_to" value="' . esc_url( get_permalink( $post_id ) ) . '">';
+	}
+	$form .= '<p><label for="' . esc_attr( $field_id ) . '">' . esc_html( $label ) . ' <input name="post_password" id="' . esc_attr( $field_id ) . '" type="password" spellcheck="false" required size="20"' . $aria . '></label> ';
 	$form .= '<input type="submit" name="Submit" value="' . esc_attr_x( 'Enter', 'post password form submit button', 'acw-password-protected-messages' ) . '"></p>';
 	$form .= '</form>';
 
 	return $form;
 }
-add_filter( 'the_password_form', 'acwppm_filter_password_form', 999999 );
+add_filter( 'the_password_form', 'acwppm_filter_password_form', 999999, 3 );
 
 /**
  * Add a "Settings" link on the Plugins screen.
@@ -351,13 +363,20 @@ function acwppm_render_post_dropdown( $id, $name, $selected = 0 ) {
 		echo '</optgroup>';
 	}
 
-	// Keep a previously saved selection visible even if the content is
-	// no longer password protected.
+	// Keep a previously saved selection visible even if the content is no
+	// longer password protected, or is not among the items listed above.
 	if ( $selected && ! $has_match ) {
 		$saved = get_post( $selected );
 		if ( $saved ) {
-			/* translators: %s: post title. */
-			$label = sprintf( __( '%s (no longer protected)', 'acw-password-protected-messages' ), get_the_title( $saved ) );
+			$label = get_the_title( $saved );
+			if ( '' === $label ) {
+				/* translators: %d: post ID. */
+				$label = sprintf( __( '(no title) #%d', 'acw-password-protected-messages' ), $saved->ID );
+			}
+			if ( '' === $saved->post_password ) {
+				/* translators: %s: post title. */
+				$label = sprintf( __( '%s (no longer protected)', 'acw-password-protected-messages' ), $label );
+			}
 			echo '<option value="' . esc_attr( $saved->ID ) . '" selected>' . esc_html( $label ) . '</option>';
 		}
 	}
@@ -441,7 +460,7 @@ function acwppm_render_settings_page() {
 			<p>
 				<textarea id="acwppm_error_message" name="<?php echo esc_attr( ACWPPM_OPTION . '[error_message]' ); ?>" rows="3" class="large-text" placeholder="<?php esc_attr_e( 'The password you entered is incorrect. Please try again.', 'acw-password-protected-messages' ); ?>"><?php echo esc_textarea( $settings['error_message'] ); ?></textarea>
 			</p>
-			<p class="description"><?php esc_html_e( 'Optional. WordPress shows no feedback when a wrong password is entered: with this message, visitors are told their attempt failed. Leave empty to disable.', 'acw-password-protected-messages' ); ?></p>
+			<p class="description"><?php esc_html_e( 'Optional. Shown after a wrong password, in place of the short “Invalid password.” notice of WordPress. Leave empty to keep the WordPress notice (it exists since WordPress 6.8: earlier versions show nothing).', 'acw-password-protected-messages' ); ?></p>
 
 			<h2><?php esc_html_e( 'Content-specific messages', 'acw-password-protected-messages' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'Show a different message on specific pages, posts or custom post types. Each one can have its own custom message, which overrides the default message above. Only password protected content is listed.', 'acw-password-protected-messages' ); ?></p>
