@@ -55,7 +55,7 @@ When the field is filled in, the plugin sets a technical cookie as the password 
 
 = Does it work on multilingual sites? =
 
-With Polylang, the message set for a page or post is also shown on its translations, unless a translation has its own message on the settings screen. The texts can be translated in the string translations of Polylang.
+Yes, with WPML or Polylang. The message set for a page or post is also shown on its translations, unless a translation has its own message on the settings screen. The texts can be translated with WPML String Translation or in the string translations of Polylang.
 
 = Why doesn't my page appear in the dropdown? =
 
@@ -72,7 +72,7 @@ The dropdown only lists content that is password protected. Set the page visibil
 * Fix: on sites in languages other than English and Italian, the texts you have not customized (message, label and button) stay in the language of the site instead of turning to English.
 * Fix: in block themes the button of the form keeps the style of the theme.
 * Fix: the "Wrong password message" also appears when the visitor comes from an address with parameters (e.g. `?utm_source=`) or from another page such as the home page, or when the browser does not send the referer.
-* Fix: on multilingual sites made with Polylang, the message set for a content is also shown on its translations.
+* Fix: on multilingual sites made with WPML or Polylang, the message set for a content is also shown on its translations.
 
 = 1.1.2 =
 * Fix: when the "Wrong password message" is empty, the "Invalid password." notice of WordPress (6.8 or later) is no longer removed.
