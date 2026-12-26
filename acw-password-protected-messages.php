@@ -4,7 +4,7 @@
  * Description: Customize the message displayed on password protected content, globally or with a different message for each page or post.
  * Author: A Cup of Web
  * Author URI: https://www.acupofweb.it/
- * Version: 1.1.2
+ * Version: 1.1.3
  * Requires at least: 5.0
  * Requires PHP: 7.2
  * License: GPLv2 or later
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	die;
 }
 
-define( 'ACWPPM_VERSION', '1.1.2' );
+define( 'ACWPPM_VERSION', '1.1.3' );
 define( 'ACWPPM_OPTION', 'acwppm_settings' );
 
 /**
@@ -63,7 +63,8 @@ function acwppm_get_settings() {
 /**
  * Return the custom message for a given post ID, if any.
  *
- * Checks per-page messages first, then falls back to the default message.
+ * Checks per-page messages first (those set for this content, then those set
+ * for the content it is a translation of), then falls back to the default message.
  *
  * @param int $post_id Post ID.
  * @return string Empty string when no custom message applies.
@@ -72,10 +73,20 @@ function acwppm_get_message_for_post( $post_id ) {
 	$settings = acwppm_get_settings();
 
 	if ( ! empty( $settings['page_messages'] ) && is_array( $settings['page_messages'] ) ) {
+		$translated = '';
 		foreach ( $settings['page_messages'] as $row ) {
-			if ( isset( $row['page_id'], $row['message'] ) && (int) $row['page_id'] === (int) $post_id && '' !== trim( $row['message'] ) ) {
+			if ( ! isset( $row['page_id'], $row['message'] ) || '' === trim( $row['message'] ) ) {
+				continue;
+			}
+			if ( (int) $row['page_id'] === (int) $post_id ) {
 				return $row['message'];
 			}
+			if ( '' === $translated && $post_id && acwppm_is_translation( $row['page_id'], $post_id ) ) {
+				$translated = $row['message'];
+			}
+		}
+		if ( '' !== $translated ) {
+			return $translated;
 		}
 	}
 
@@ -87,12 +98,60 @@ function acwppm_get_message_for_post( $post_id ) {
 }
 
 /**
+ * Whether a post is the translation, in the current language, of another one.
+ *
+ * @param int $original_id Post the message was set for.
+ * @param int $post_id     Post being displayed.
+ * @return bool
+ */
+function acwppm_is_translation( $original_id, $post_id ) {
+	// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML hook, supported by Polylang too.
+	return (int) apply_filters( 'wpml_object_id', (int) $original_id, get_post_type( $post_id ), true ) === (int) $post_id;
+}
+
+/**
+ * Name of the cookie that remembers, until the next page, which content the
+ * password was entered for.
+ *
+ * @return string
+ */
+function acwppm_attempt_cookie() {
+	return 'acwppm_attempt_' . COOKIEHASH;
+}
+
+/**
+ * Remember which content a password was entered for, right before WordPress
+ * redirects the visitor. Only when there is a custom message for wrong passwords.
+ */
+function acwppm_remember_attempt() {
+	$settings = acwppm_get_settings();
+	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public form of WordPress, without a nonce.
+	$post_id = isset( $_POST['acwppm_post_id'] ) && is_scalar( $_POST['acwppm_post_id'] ) ? absint( $_POST['acwppm_post_id'] ) : 0;
+
+	if ( $post_id && ! empty( $settings['error_message'] ) && ! headers_sent() ) {
+		setcookie( acwppm_attempt_cookie(), (string) $post_id, time() + MINUTE_IN_SECONDS, COOKIEPATH, COOKIE_DOMAIN, is_ssl(), true );
+	}
+}
+add_action( 'login_form_postpass', 'acwppm_remember_attempt' );
+
+/**
+ * Forget the attempt as soon as a page is displayed, so that the message for
+ * wrong passwords does not come back on the following visits.
+ */
+function acwppm_forget_attempt() {
+	if ( isset( $_COOKIE[ acwppm_attempt_cookie() ] ) && ! headers_sent() ) {
+		setcookie( acwppm_attempt_cookie(), '', time() - YEAR_IN_SECONDS, COOKIEPATH, COOKIE_DOMAIN, is_ssl(), true );
+	}
+}
+add_action( 'template_redirect', 'acwppm_forget_attempt', 0 );
+
+/**
  * Whether the current request follows a failed password attempt.
  *
  * WordPress stores the hashed attempt in the wp-postpass cookie and
- * redirects back to the same page.
- * So a request that still requires a password, carries the cookie and
- * has the page itself as referer is a failed attempt.
+ * redirects back to the page. So a request that still requires a password
+ * and carries the cookie is a failed attempt when the password was just
+ * entered for this content, or when the page itself is the referer.
  *
  * @param int $post_id Post ID.
  * @return bool
@@ -102,12 +161,46 @@ function acwppm_is_failed_attempt( $post_id ) {
 		return false;
 	}
 
+	$attempt = isset( $_COOKIE[ acwppm_attempt_cookie() ] ) ? absint( $_COOKIE[ acwppm_attempt_cookie() ] ) : 0;
+	if ( $attempt && $attempt === (int) $post_id ) {
+		return true;
+	}
+
 	$referer = wp_get_raw_referer();
 	if ( ! $referer ) {
 		return false;
 	}
 
 	return untrailingslashit( $referer ) === untrailingslashit( get_permalink( $post_id ) );
+}
+
+/**
+ * Parts of the form of WordPress that are not customized: its message, the
+ * label and the button. They are already in the language of the site and, in
+ * block themes, the button has the style of the theme.
+ *
+ * @param string $output Password form HTML.
+ * @return array Keys "message", "label" (plain text) and "button" (HTML), empty when not found.
+ */
+function acwppm_get_default_parts( $output ) {
+	$parts = array(
+		'message' => '',
+		'label'   => '',
+		'button'  => '',
+	);
+	if ( ! is_string( $output ) ) {
+		return $parts;
+	}
+	if ( preg_match( '#<p>([^<]+)</p>\s*<p>\s*<label#i', $output, $match ) ) {
+		$parts['message'] = trim( $match[1] );
+	}
+	if ( preg_match( '#<label[^>]*>([^<]+)<input#i', $output, $match ) ) {
+		$parts['label'] = trim( html_entity_decode( $match[1], ENT_QUOTES, 'UTF-8' ) );
+	}
+	if ( preg_match( '#<span class="wp-block-button">\s*<input type="submit"[^>]*>\s*</span>|<input type="submit"[^>]*>#i', $output, $match ) ) {
+		$parts['button'] = $match[0];
+	}
+	return $parts;
 }
 
 /**
@@ -137,13 +230,21 @@ function acwppm_filter_password_form( $output, $post = null, $invalid_password =
 		return $output;
 	}
 
+	$defaults = acwppm_get_default_parts( $output );
+
 	if ( '' === $message ) {
-		$message = __( 'This content is password protected. To view it please enter your password below:', 'acw-password-protected-messages' );
+		$message = '' !== $defaults['message'] ? $defaults['message'] : __( 'This content is password protected. To view it please enter your password below:', 'acw-password-protected-messages' );
 	}
 
-	$label = ! empty( $settings['password_label'] )
-		? $settings['password_label']
-		: __( 'Password:', 'acw-password-protected-messages' );
+	if ( ! empty( $settings['password_label'] ) ) {
+		$label = $settings['password_label'];
+	} else {
+		$label = '' !== $defaults['label'] ? $defaults['label'] : __( 'Password:', 'acw-password-protected-messages' );
+	}
+
+	$button = '' !== $defaults['button']
+		? $defaults['button']
+		: '<input type="submit" name="Submit" value="' . esc_attr_x( 'Enter', 'post password form submit button', 'acw-password-protected-messages' ) . '">';
 
 	// Without a custom message, keep the notice of WordPress.
 	if ( '' === $error && is_string( $invalid_password ) ) {
@@ -162,9 +263,10 @@ function acwppm_filter_password_form( $output, $post = null, $invalid_password =
 	if ( $post_id ) {
 		// Where to go back after the password, also without a referer (used by WordPress 6.8 or later).
 		$form .= '<input type="hidden" name="redirect_to" value="' . esc_url( get_permalink( $post_id ) ) . '">';
+		$form .= '<input type="hidden" name="acwppm_post_id" value="' . esc_attr( $post_id ) . '">';
 	}
 	$form .= '<p><label for="' . esc_attr( $field_id ) . '">' . esc_html( $label ) . ' <input name="post_password" id="' . esc_attr( $field_id ) . '" type="password" spellcheck="false" required size="20"' . $aria . '></label> ';
-	$form .= '<input type="submit" name="Submit" value="' . esc_attr_x( 'Enter', 'post password form submit button', 'acw-password-protected-messages' ) . '"></p>';
+	$form .= $button . '</p>';
 	$form .= '</form>';
 
 	return $form;

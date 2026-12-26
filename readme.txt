@@ -4,7 +4,7 @@ Tags: password, password protected, private, message, page
 Requires at least: 5.0
 Tested up to: 7.2
 Requires PHP: 7.2
-Stable tag: 1.1.2
+Stable tag: 1.1.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -51,6 +51,12 @@ Yes. Both the default message and the content-specific messages work with pages,
 
 Yes. Fill in the "Wrong password message" field on the settings screen and visitors will see it after a failed attempt. Leave it empty to keep the notice of WordPress: "Invalid password." since WordPress 6.8, nothing on earlier versions.
 
+When the field is filled in, the plugin sets a technical cookie as the password is sent: it contains only the ID of the content and is deleted on the next page (it lasts one minute at most). It is what makes the message appear only after an attempt.
+
+= Does it work on multilingual sites? =
+
+With Polylang, the message set for a page or post is also shown on its translations, unless a translation has its own message on the settings screen. The texts can be translated in the string translations of Polylang.
+
 = Why doesn't my page appear in the dropdown? =
 
 The dropdown only lists content that is password protected. Set the page visibility to "Password protected" first, then come back to the settings screen.
@@ -61,6 +67,12 @@ The dropdown only lists content that is password protected. Set the page visibil
 2. Custom message displayed on a password protected page.
 
 == Changelog ==
+
+= 1.1.3 =
+* Fix: on sites in languages other than English and Italian, the texts you have not customized (message, label and button) stay in the language of the site instead of turning to English.
+* Fix: in block themes the button of the form keeps the style of the theme.
+* Fix: the "Wrong password message" also appears when the visitor comes from an address with parameters (e.g. `?utm_source=`) or from another page such as the home page, or when the browser does not send the referer.
+* Fix: on multilingual sites made with Polylang, the message set for a content is also shown on its translations.
 
 = 1.1.2 =
 * Fix: when the "Wrong password message" is empty, the "Invalid password." notice of WordPress (6.8 or later) is no longer removed.
@@ -89,6 +101,9 @@ The dropdown only lists content that is password protected. Set the page visibil
 * Custom "Password" field label.
 
 == Upgrade Notice ==
+
+= 1.1.3 =
+The texts you have not customized stay in the language of the site, and the wrong password message also appears to visitors who come from links with parameters.
 
 = 1.1.2 =
 The "Invalid password." notice of WordPress is shown again when you have not written your own message.
